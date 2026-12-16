@@ -5,8 +5,13 @@ from sqlalchemy.orm import declarative_base
 # 1. Clean your DATABASE_URL if it contains '?sslmode=require'
 DATABASE_URL = os.getenv("DATABASE_URL")
 
-if DATABASE_URL and "?sslmode=" in DATABASE_URL:
-    # Strip the query parameter from the URL to prevent asyncpg from choking
+if DATABASE_URL:
+    DATABASE_URL = DATABASE_URL.strip().strip('"').strip("'")
+    # Accept Neon's plain postgresql:// / postgres:// URLs; asyncio needs the asyncpg driver
+    for prefix in ("postgresql://", "postgres://"):
+        if DATABASE_URL.startswith(prefix):
+            DATABASE_URL = "postgresql+asyncpg://" + DATABASE_URL[len(prefix):]
+    # asyncpg rejects sslmode / channel_binding query params; SSL is set via connect_args below
     DATABASE_URL = DATABASE_URL.split("?")[0]
 
 # 2. Configure the async engine properly

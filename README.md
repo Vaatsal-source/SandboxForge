@@ -1,0 +1,136 @@
+# Code Fixer
+
+An autonomous coding agent. Describe a task in plain language and the agent writes the code, runs it in an isolated Docker sandbox, reads any errors, and fixes the code, repeating until it runs cleanly. You can step in at any point: edit the code yourself, re-run it, or send new instructions.
+
+## How it works
+
+The backend runs a [LangGraph](https://langchain-ai.github.io/langgraph/) workflow with three nodes:
+
+1. **`generate_initial_code`**: the orchestrator model (Gemini) drafts the script and lists the packages it needs.
+2. **`execute_sandbox_code`**: the script runs in a throwaway `python:3.11-slim` Docker container. The container has no network access by default. It gets temporary network access only when packages need installing from PyPI. Memory is capped at 384 MB.
+3. **`debug_failed_code`**: if the run fails, a second Gemini model reads stderr and patches the code, then the loop goes back to step 2.
+
+Progress streams to the browser over a WebSocket. Every session is saved to Postgres, including its code, explanation, token counts, cost and latency.
+
+```
+Browser (Next.js)  <-- WebSocket / REST -->  FastAPI  -->  LangGraph agent  -->  Docker sandbox
+                                                |
+                                                +--> Postgres (session history)
+```
+
+## Requirements
+
+- **Node.js** 20 or newer
+- **Python** 3.11
+- **Docker Desktop**, running, because the sandbox needs it
+- **Two Gemini API keys** from [Google AI Studio](https://aistudio.google.com/apikey), ideally from separate projects
+- **A Postgres database**, for example a free [Neon](https://neon.tech) project
+
+## Setup
+
+```bash
+# 1. Python environment for the backend
+cd backend
+python -m venv .venv
+.venv\Scripts\activate          # macOS/Linux: source .venv/bin/activate
+cd ..
+
+# 2. Install everything (root, frontend and backend dependencies)
+npm run install:all
+
+# 3. Configure the backend
+copy backend\.env.example backend\.env      # macOS/Linux: cp backend/.env.example backend/.env
+# then open backend/.env and fill in your keys and database URL
+```
+
+### Configuration
+
+All backend settings live in `backend/.env`. This file is ignored by git.
+
+| Variable | What it is |
+| --- | --- |
+| `ORCHESTRATOR_GEMINI_API_KEY` | Gemini key for the model that plans and writes code |
+| `DEBUGGER_GEMINI_API_KEY` | Gemini key for the model that fixes failed runs |
+| `DATABASE_URL` | Postgres connection string. Plain `postgresql://...` works, and query parameters like `sslmode` are stripped automatically |
+
+The frontend needs no configuration by default. To point it at a different backend, set `NEXT_PUBLIC_API_URL` (default `http://127.0.0.1:8001`).
+
+## Running
+
+From the repository root:
+
+```bash
+npm run dev
+```
+
+This starts both servers together:
+
+| Service | URL |
+| --- | --- |
+| Frontend (Next.js) | http://localhost:3000 |
+| Backend (FastAPI) | http://127.0.0.1:8001 |
+| API docs | http://127.0.0.1:8001/docs |
+
+Open http://localhost:3000, create an account, and you land in the workspace.
+
+Other scripts:
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev:backend` | Backend only |
+| `npm run dev:frontend` | Frontend only |
+| `npm run install:all` | Install root, frontend and backend dependencies |
+
+The backend uses port 8001 because Docker Desktop commonly holds port 8000 on Windows.
+
+## Backend API
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/health` | Liveness check |
+| `GET` | `/api/history` | List saved sessions |
+| `DELETE` | `/api/history/{session_id}` | Delete a saved session |
+| `WebSocket` | `/ws/agent` | Run the agent and stream node updates |
+
+## Project structure
+
+```
+.
+├── package.json            # root scripts: starts frontend and backend together
+├── backend/
+│   ├── src/
+│   │   ├── main.py         # FastAPI app, REST routes, WebSocket endpoint
+│   │   ├── dns_fallback.py # falls back to public DNS if the system resolver fails
+│   │   ├── agent/          # LangGraph workflow: graph, nodes, state
+│   │   ├── sandbox/        # Docker execution client
+│   │   └── database/       # SQLAlchemy engine and models
+│   ├── agent_workspace/    # scratch files mounted into the sandbox (git-ignored)
+│   ├── Dockerfile
+│   └── requirements.txt
+└── frontend/
+    └── src/
+        ├── app/
+        │   ├── page.tsx    # landing page (Three.js hero)
+        │   ├── auth/       # sign in and sign up
+        │   └── app/        # the workspace
+        ├── components/     # nav, wordmark, 3D scene
+        └── lib/session.ts  # browser-local accounts
+```
+
+## Things to know
+
+- **Sign-in is browser-local, not real authentication.** The backend has no user system. Accounts are stored in your browser's `localStorage` with salted, hashed passwords. This gates the interface only. It does not protect the backend API, and accounts do not carry over to another browser or device. Treat this as a placeholder until the backend gets real accounts.
+- **Generated code runs in Docker, but treat it with care.** The sandbox is network-less by default and memory-limited, but Docker is not a perfect security boundary. Do not point this at a Docker host you cannot afford to lose.
+- **Costs.** Every run calls Gemini. Token counts and cost are shown in the workspace header.
+
+## Troubleshooting
+
+**`WinError 10013` when starting the backend.** Another program is using the port. Check with `netstat -ano | findstr :8001`.
+
+**`getaddrinfo failed` connecting to the database.** Your network's DNS resolver is refusing the Neon hostname. The backend already retries through public DNS (1.1.1.1, then 8.8.8.8) via `dns_fallback.py`. If it still fails, set your adapter's DNS to 1.1.1.1 and 8.8.8.8.
+
+**`Another next dev server is already running`.** Next.js allows one dev server per project folder. Stop the existing one, or use the one already running.
+
+**The sandbox cannot connect to Docker.** Start Docker Desktop and wait for it to report that it is running.
+
+**`ModuleNotFoundError: No module named 'src...'`.** The backend must be started from the `backend` folder as `src.main:app`, not from inside `src`. `npm run dev` does this for you.

@@ -1,490 +1,192 @@
-"use client";
+import Link from "next/link";
+import HeroStage from "@/components/HeroStage";
+import SiteNav from "@/components/SiteNav";
+import Wordmark from "@/components/Wordmark";
 
-import React, { useState, useEffect, useRef } from "react";
-import Editor from "@monaco-editor/react";
-import Image from "next/image";
+const steps = [
+  {
+    title: "Describe it",
+    body: "Write what the script should do, in plain language. No template, no setup.",
+  },
+  {
+    title: "Generate",
+    body: "The orchestrator model drafts the code and works out which packages it needs.",
+  },
+  {
+    title: "Run it for real",
+    body: "The code executes inside an isolated Docker container. You watch stdout, stderr and the exit code as they arrive.",
+  },
+  {
+    title: "Fix and repeat",
+    body: "When it crashes, the debugger model reads the error and patches the code. The loop runs until the exit code is zero.",
+  },
+];
 
-interface TelemetryData {
-  input_tokens: number;
-  output_tokens: number;
-  total_cost_usd: number;
-  execution_time_ms: number;
-}
+const capabilities = [
+  {
+    name: "Isolated by default",
+    body: "Every run happens in a Docker container. Generated code never touches your machine.",
+  },
+  {
+    name: "Two models, two jobs",
+    body: "One Gemini model plans and writes. A second, separate one does nothing but debug.",
+  },
+  {
+    name: "You can take over",
+    body: "Edit the code in the built-in editor and re-run it, or send a new instruction to refine what's there.",
+  },
+  {
+    name: "Cost stays visible",
+    body: "Latency, token count and spend are shown for every session, updating as the agent works.",
+  },
+  {
+    name: "Every run is kept",
+    body: "Sessions are saved to Postgres. Reopen any past run with its code, explanation and metrics.",
+  },
+];
 
-interface HistoricalSession {
-  id: number;
-  task_description: string;
-  final_code: string;
-  explanation: string;
-  metrics: TelemetryData;
-  is_resolved: boolean;
-  created_at: string;
-}
-
-interface AgentUpdatePacket {
-  event: "node_update" | "execution_complete";
-  node?: string;
-  current_code?: string;
-  latest_explanation?: string;
-  latest_stdout?: string;
-  latest_stderr?: string;
-  latest_exit_code?: number;
-  iteration_count?: number;
-  is_resolved?: boolean;
-  required_packages?: string[];
-  telemetry?: TelemetryData;
-}
-
-export default function AgentDashboard() {
-  const [taskDescription, setTaskDescription] = useState("");
-  const [isRunning, setIsRunning] = useState(false);
-  const [logs, setLogs] = useState<string[]>([]);
-  const [currentCode, setCurrentCode] = useState("");
-  const [explanation, setExplanation] = useState("");
-  const [sandboxOutput, setSandboxOutput] = useState({ stdout: "", stderr: "", exitCode: 0 });
-  const [metrics, setMetrics] = useState({ loops: 0, status: "Idle" });
-  const [trackedPackages, setTrackedPackages] = useState<string[]>([]);
-  
-  // Real-time Telemetry State
-  const [telemetry, setTelemetry] = useState<TelemetryData>({
-    input_tokens: 0,
-    output_tokens: 0,
-    total_cost_usd: 0.0,
-    execution_time_ms: 0
-  });
-
-  // Database Sessions State Sidebar Drawer
-  const [history, setHistory] = useState<HistoricalSession[]>([]);
-  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
-
-  const socketRef = useRef<WebSocket | null>(null);
-  const terminalEndRef = useRef<HTMLDivElement | null>(null);
-
-  // ── DYNAMIC BACKEND CONFIGURATION ──
-  const rawApiUrl = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
-  const cleanHost = rawApiUrl.replace(/^https?:\/\//, "");
-  
-  const HTTP_BASE_URL = rawApiUrl;
-  const WS_BASE_URL = rawApiUrl.startsWith("https") ? `wss://${cleanHost}` : `ws://${cleanHost}`;
-
-  useEffect(() => {
-    terminalEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [logs]);
-
-  // Load Neon history sessions list
-  const loadHistoryLogs = async () => {
-    try {
-      const res = await fetch(`${HTTP_BASE_URL}/api/history`);
-      const data = await res.json();
-      setHistory(data);
-    } catch (err) {
-      console.error("Failed to load historical session state array:", err);
-    }
-  };
-
-  useEffect(() => {
-    loadHistoryLogs();
-  }, []);
-
-  // Delete a historical session from both DB and local UI state
-  const deleteHistorySession = async (e: React.MouseEvent, id: number) => {
-    e.stopPropagation(); // Stop parent execution row loader from firing
-    if (!window.confirm("Are you sure you want to permanently delete this execution log from history?")) {
-      return;
-    }
-
-    try {
-      const res = await fetch(`${HTTP_BASE_URL}/api/history/${id}`, {
-        method: "DELETE",
-      });
-      if (res.ok) {
-        setHistory((prev) => prev.filter((session) => session.id !== id));
-        setLogs((prev) => [...prev, `🗑️ Permanently removed session log #${id} from historical tracking.`]);
-      } else {
-        console.error("Failed to delete session log from backend API.");
-      }
-    } catch (err) {
-      console.error("Network error deleting session log:", err);
-    }
-  };
-
-  const selectHistoricalSession = (session: HistoricalSession) => {
-    setTaskDescription(session.task_description);
-    setCurrentCode(session.final_code || "");
-    setExplanation(session.explanation || "");
-    setTelemetry(session.metrics);
-    setSandboxOutput({ stdout: "Loaded from cloud execution logs.", stderr: "", exitCode: session.is_resolved ? 0 : 1 });
-    setMetrics({ loops: 0, status: "Ready" });
-    setIsDrawerOpen(false);
-    setLogs([`📂 Restored historical session configuration record #${session.id} from Neon cloud database.`]);
-  };
-
-  const executeStreamPipeline = (payload: object) => {
-    setIsRunning(true);
-    const socket = new WebSocket(`${WS_BASE_URL}/ws/agent`);
-    socketRef.current = socket;
-
-    socket.onopen = () => {
-      socket.send(JSON.stringify(payload));
-    };
-
-    socket.onmessage = (event) => {
-      const data: AgentUpdatePacket = JSON.parse(event.data);
-
-      if (data.event === "node_update") {
-        setMetrics({
-          loops: data.iteration_count || 0,
-          status: data.node === "generate_initial_code" ? "Planning" : data.node === "execute_sandbox_code" ? "Running Tests" : "Debugging Errors"
-        });
-
-        if (data.telemetry) {
-          setTelemetry(data.telemetry);
-        }
-
-        if (data.node === "generate_initial_code" || data.node === "debug_failed_code") {
-          if (data.current_code) setCurrentCode(data.current_code);
-          if (data.latest_explanation) setExplanation(data.latest_explanation);
-          setLogs((prev) => [...prev, `🤖 [${data.node}]: ${data.latest_explanation}`]);
-        }
-
-        if (data.node === "execute_sandbox_code") {
-          setSandboxOutput({
-            stdout: data.latest_stdout || "",
-            stderr: data.latest_stderr || "",
-            exitCode: data.latest_exit_code ?? 0
-          });
-          if (data.required_packages) setTrackedPackages(data.required_packages);
-          
-          const logStatus = data.is_resolved 
-            ? "🎉 SUCCESS: Sandbox evaluation metrics clean." 
-            : `❌ CRASHED: Code exited with runtime error status ${data.latest_exit_code}`;
-          setLogs((prev) => [...prev, logStatus]);
-        }
-      }
-
-      if (data.event === "execution_complete") {
-        setLogs((prev) => [...prev, "🏁 Execution cycle sequence completed. Saved to history."]);
-        setMetrics((prev) => ({ ...prev, status: "Ready" }));
-        setIsRunning(false);
-        loadHistoryLogs(); // Automatically reload list with newest record
-        socket.close();
-      }
-    };
-
-    socket.onerror = () => {
-      setLogs((prev) => [...prev, "❌ WebSocket network link error."]);
-      setIsRunning(false);
-    };
-  };
-
-  const deployAgent = () => {
-    if (!taskDescription.trim()) return;
-
-    // Check if we are performing a smart iterative refinement or an absolute clean start
-    if (currentCode.trim()) {
-      setLogs((prev) => [...prev, "🔄 Initializing intelligent context refinement loop on top of existing code..."]);
-      executeStreamPipeline({
-        action: "iterative_refinement",
-        task_description: taskDescription,
-        code: currentCode,
-        required_packages: trackedPackages
-      });
-    } else {
-      setLogs(["🔌 Initializing full autonomous graph pipeline from scratch..."]);
-      setExplanation("");
-      setTrackedPackages([]);
-      setTelemetry({ input_tokens: 0, output_tokens: 0, total_cost_usd: 0.0, execution_time_ms: 0 });
-      setSandboxOutput({ stdout: "", stderr: "", exitCode: 0 });
-      
-      executeStreamPipeline({
-        action: "initial_task",
-        task_description: taskDescription
-      });
-    }
-  };
-
-  const evaluateHumanEdits = () => {
-    setLogs((prev) => [...prev, "👤 User action: Intercepting workspace canvas and rerunning sandbox..."]);
-    executeStreamPipeline({
-      action: "human_intervention",
-      task_description: taskDescription || "Manual script override compilation.",
-      code: currentCode,
-      required_packages: trackedPackages
-    });
-  };
-
-  const clearWorkspace = () => {
-    setTaskDescription("");
-    setCurrentCode("");
-    setExplanation("");
-    setTrackedPackages([]);
-    setSandboxOutput({ stdout: "", stderr: "", exitCode: 0 });
-    setTelemetry({ input_tokens: 0, output_tokens: 0, total_cost_usd: 0.0, execution_time_ms: 0 });
-    setMetrics({ loops: 0, status: "Idle" });
-    setLogs(["✨ Workspace canvas cleared. Ready for new coding objective."]);
-  };
-
+export default function Landing() {
   return (
-    <div className="relative min-h-screen text-slate-100 p-6 font-sans overflow-x-hidden">
-      
-      {/* Background Wallpaper Frame */}
-      <div className="fixed inset-0 z-0 select-none pointer-events-none">
-        <Image
-          src="/bg-wallpaper.jpg"
-          alt="Dashboard Background Background"
-          fill
-          priority
-          quality={90}
-          className="object-cover object-center"
-        />
-        <div className="absolute inset-0 bg-slate-950/60 backdrop-blur-[2px]" />
-      </div>
+    <main>
+      {/* ── Hero ───────────────────────────────────────────── */}
+      <section className="relative isolate flex min-h-[100svh] flex-col overflow-hidden">
+        <SiteNav />
 
-      {/* Primary Interface Layout */}
-      <div className="relative z-10 max-w-[1800px] mx-auto">
-        
-        {/* Header Telemetry Dashboard Panel */}
-        <header className="mb-6 border-b border-slate-800/60 backdrop-blur-md bg-slate-950/40 p-4 rounded-xl flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+        {/* Hazard band sits behind the 3D core so the form cuts through it */}
+        <div
+          className="tape absolute inset-x-0 top-[34%] z-0 h-[26vh] min-h-[150px] max-h-[260px]"
+          aria-hidden="true"
+        />
+        <div className="absolute inset-0 z-10">
+          <HeroStage />
+        </div>
+
+        {/* Viewfinder marks */}
+        <span className="cross left-[14%] top-[18%] z-20 opacity-50" aria-hidden="true" />
+        <span className="cross right-[22%] top-[22%] z-20" aria-hidden="true" />
+        <span className="cross bottom-[24%] left-[30%] z-20" aria-hidden="true" />
+        <span className="cross right-[10%] bottom-[18%] z-20 opacity-50" aria-hidden="true" />
+
+        <div className="relative z-20 mt-auto flex flex-col items-center px-5 pb-14 text-center md:pb-16">
+          <h1 className="rise flex flex-col items-center [animation-delay:150ms]">
+            <span className="display text-[13px] tracking-[0.35em] text-paper md:text-lg">Autonomous</span>
+            <span className="display mt-2 text-[clamp(2.6rem,9vw,6.5rem)] text-paper">
+              <span className="skew">Code Fixer</span>
+            </span>
+          </h1>
+          <p className="rise mt-5 max-w-[34ch] text-[15px] font-medium [animation-delay:350ms] md:max-w-none md:text-base">
+            {"{an agent that writes code, runs it, and fixes what breaks}"}
+          </p>
+          <div className="rise mt-8 flex flex-col items-center gap-3 sm:flex-row [animation-delay:550ms]">
+            <Link href="/auth?mode=signup" className="btn">
+              Start fixing code
+            </Link>
+            <a href="#how" className="btn btn-ghost">
+              See how it works
+            </a>
+          </div>
+        </div>
+      </section>
+
+      <div className="tape-thin" aria-hidden="true" />
+
+      {/* ── Manifesto ──────────────────────────────────────── */}
+      <section className="mx-auto max-w-[1200px] px-5 py-24 md:px-8 md:py-36">
+        <h2 className="display max-w-[16ch] text-[clamp(1.9rem,5.2vw,4.2rem)]">
+          Code that runs beats code that looks right
+        </h2>
+        <p className="mt-8 max-w-[58ch] text-[15px] leading-[1.85] text-dim md:text-base">
+          Most assistants hand you a guess and leave you to find out whether it works. Code Fixer runs its
+          own answer in a sealed sandbox, reads the failure, and rewrites until the program exits clean.
+          You get the working script and the full trail of what it tried.
+        </p>
+      </section>
+
+      {/* ── How it works ───────────────────────────────────── */}
+      <section id="how" className="border-y border-line bg-ink-2 scroll-mt-4">
+        <div className="mx-auto grid max-w-[1200px] gap-12 px-5 py-20 md:grid-cols-[1fr_1.6fr] md:gap-20 md:px-8 md:py-28">
           <div>
-            <h1 className="text-2xl font-bold bg-gradient-to-r from-cyan-400 to-emerald-400 bg-clip-text text-transparent">
-              Co-Pilot Autonomous Sandbox Workspace
-            </h1>
-            <p className="text-xs text-slate-400 mt-1">
-              Interactive Agent Execution Loop with Human-in-the-Loop Intercepts
+            <h2 className="display text-[clamp(1.5rem,3.4vw,2.6rem)]">How it works</h2>
+            <p className="mt-5 max-w-[34ch] text-dim">
+              One loop, four moves. It stops when the code passes or you stop it.
             </p>
           </div>
-          
-          {/* Live Telemetry Monitors Grid */}
-          <div className="flex flex-wrap items-center gap-3 text-xs w-full md:w-auto">
-            
-            <button 
-              onClick={() => setIsDrawerOpen(true)}
-              className="bg-slate-950/80 hover:bg-slate-900 border border-slate-800 text-cyan-400 hover:border-cyan-500/50 px-4 py-2 rounded-lg font-semibold transition-all flex items-center gap-2 h-9 shadow-md"
-            >
-              📊 History Log Drawer ({history.length})
-            </button>
-
-            <div className="bg-slate-900/80 border border-slate-800/80 px-3 py-1 rounded-lg min-w-[90px] h-9 flex flex-col justify-center">
-              <span className="text-[9px] text-slate-400 block font-mono leading-none mb-0.5">LATENCY</span>
-              <span className="font-semibold text-emerald-400 font-mono text-xs leading-none">
-                {telemetry.execution_time_ms} <span className="text-[9px] text-slate-500">ms</span>
-              </span>
-            </div>
-            
-            <div className="bg-slate-900/80 border border-slate-800/80 px-3 py-1 rounded-lg min-w-[100px] h-9 flex flex-col justify-center">
-              <span className="text-[9px] text-slate-400 block font-mono leading-none mb-0.5">TOTAL TOKENS</span>
-              <span className="font-semibold text-cyan-400 font-mono text-xs leading-none">
-                {telemetry.input_tokens + telemetry.output_tokens}
-              </span>
-            </div>
-
-            <div className="bg-slate-900/80 border border-slate-800/80 px-3 py-1 rounded-lg min-w-[100px] h-9 flex flex-col justify-center">
-              <span className="text-[9px] text-slate-400 block font-mono leading-none mb-0.5">SESSION COST</span>
-              <span className="font-semibold text-amber-400 font-mono text-xs leading-none">
-                ${telemetry.total_cost_usd.toFixed(4)}
-              </span>
-            </div>
-
-            <div className="bg-slate-900/80 border border-slate-800/80 px-3 py-1 rounded-lg h-9 flex flex-col justify-center min-w-[90px]">
-              <span className="text-[9px] text-slate-400 block leading-none mb-0.5">STATUS</span>
-              <span className={`font-semibold text-xs leading-none ${isRunning ? "text-amber-400 animate-pulse" : "text-emerald-400"}`}>
-                {metrics.status}
-              </span>
-            </div>
-          </div>
-        </header>
-
-        {/* Primary prompt entry layout */}
-        <div className="mb-6 bg-slate-900/50 backdrop-blur-md border border-slate-800/80 p-4 rounded-xl shadow-xl">
-          <div className="flex justify-between items-center mb-2">
-            <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider">
-              Coding Objective / Refinement Instructions Prompt
-            </label>
-            {currentCode.trim() && (
-              <button
-                onClick={clearWorkspace}
-                disabled={isRunning}
-                className="text-xs text-rose-400 hover:text-rose-300 transition-all underline cursor-pointer disabled:opacity-40"
-              >
-                Clear Entire Canvas (Fresh Start)
-              </button>
-            )}
-          </div>
-          <div className="flex flex-col sm:flex-row gap-3 items-end">
-            <textarea
-              rows={2}
-              className="w-full flex-1 bg-slate-950/80 border border-slate-800 rounded-lg p-3 text-sm focus:outline-none focus:border-emerald-500 text-slate-200 resize-none font-sans"
-              placeholder={currentCode.trim() ? "Type instructions to alter or improve the current generated code script..." : "Describe an objective to watch the agent build it autonomously..."}
-              value={taskDescription}
-              onChange={(e) => setTaskDescription(e.target.value)}
-              disabled={isRunning}
-            />
-            <button
-              onClick={deployAgent}
-              disabled={isRunning}
-              className={`w-full sm:w-auto font-bold px-6 py-3 rounded-lg text-sm transition-all shadow-md h-[46px] whitespace-nowrap ${
-                currentCode.trim() 
-                  ? "bg-cyan-600 hover:bg-cyan-500 text-slate-950 shadow-cyan-950/20" 
-                  : "bg-emerald-600 hover:bg-emerald-500 text-slate-950 shadow-emerald-950/20"
-              } disabled:bg-slate-800 disabled:text-slate-500`}
-            >
-              {currentCode.trim() ? "Refine Code Script" : "Deploy Agent"}
-            </button>
-          </div>
-        </div>
-
-        {/* Workspaces split layouts */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 h-[calc(100vh-270px)]">
-          
-          {/* Left Layout column */}
-          <div className="flex flex-col gap-4 h-full overflow-hidden">
-            <div className="h-28 bg-slate-900/50 backdrop-blur-md border border-slate-800/80 rounded-xl p-4 flex flex-col overflow-hidden shadow-lg">
-              <h3 className="text-xs font-semibold text-slate-400 uppercase tracking-wider border-b border-slate-800 pb-1.5 mb-1.5">
-                Agent Engineering Justification
-              </h3>
-              <p className="text-sm text-slate-300 italic overflow-y-auto pr-1">
-                {explanation || "Workspace canvas is currently waiting for a task sequence..."}
-              </p>
-            </div>
-
-            {/* Interactive Monaco editor frame */}
-            <div className="flex-1 bg-slate-900/50 backdrop-blur-md border border-slate-800/80 rounded-xl flex flex-col overflow-hidden shadow-lg">
-              <div className="bg-slate-950/60 px-4 py-2 border-b border-slate-800 flex justify-between items-center">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-mono text-slate-400">workspace_output.py</span>
-                  <span className="text-[9px] text-amber-400 font-sans border border-amber-950/40 bg-amber-950/10 px-1.5 py-0.2 rounded uppercase tracking-wide">
-                    Interactive Editable Code
-                  </span>
-                </div>
-                <button
-                  onClick={evaluateHumanEdits}
-                  disabled={isRunning || !currentCode}
-                  className="text-xs bg-slate-950 border border-slate-800 text-emerald-400 hover:bg-emerald-950/30 hover:border-emerald-600 px-3 py-1 rounded-md transition-all font-semibold disabled:text-slate-600 disabled:border-slate-900"
-                >
-                  Run Code inside Sandbox
-                </button>
-              </div>
-              <div className="flex-1 w-full p-2 bg-slate-950/80">
-                <Editor
-                  height="100%"
-                  defaultLanguage="python"
-                  language="python"
-                  theme="vs-dark"
-                  value={currentCode}
-                  onChange={(val) => setCurrentCode(val || "")}
-                  options={{
-                    readOnly: isRunning,
-                    minimap: { enabled: false },
-                    fontSize: 14,
-                    lineNumbers: "on",
-                    scrollBeyondLastLine: false,
-                    automaticLayout: true,
-                    padding: { top: 8 }
-                  }}
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Right side outputs column */}
-          <div className="flex flex-col gap-4 h-full overflow-hidden">
-            <div className="flex-1 bg-slate-950/50 backdrop-blur-md border border-slate-800/80 rounded-xl p-4 font-mono text-xs overflow-hidden flex flex-col shadow-lg">
-              <h3 className="text-xs font-semibold font-sans text-slate-400 uppercase tracking-wider border-b border-slate-800 pb-2 mb-2">
-                Live Pipeline Execution Logs
-              </h3>
-              <div className="flex-1 overflow-y-auto space-y-1.5 text-slate-300 pr-1">
-                {logs.map((log, index) => (
-                  <div key={index} className="leading-relaxed whitespace-pre-wrap">
-                    {log}
-                  </div>
-                ))}
-                <div ref={terminalEndRef} />
-              </div>
-            </div>
-
-            <div className="flex-1 bg-slate-900/50 backdrop-blur-md border border-slate-800/80 rounded-xl p-4 font-mono text-xs flex flex-col overflow-hidden shadow-lg">
-              <h3 className="text-xs font-semibold font-sans text-slate-400 uppercase tracking-wider border-b border-slate-800 pb-2 mb-2">
-                Docker Container Isolation Output (Stdout/Stderr)
-              </h3>
-              <div className="flex-1 overflow-y-auto bg-slate-950/80 p-3 rounded-lg border border-slate-800 space-y-2">
+          <ol className="divide-y divide-line border-y border-line">
+            {steps.map((s, i) => (
+              <li key={s.title} className="grid grid-cols-[3rem_1fr] gap-4 py-7">
+                <span className="display text-2xl text-hazard">{i + 1}</span>
                 <div>
-                  <span className="text-cyan-400 font-semibold">[STDOUT]:</span>
-                  <pre className="text-slate-200 mt-1 pl-2 whitespace-pre-wrap font-mono">{sandboxOutput.stdout || "None"}</pre>
+                  <h3 className="text-base font-bold uppercase tracking-[0.1em]">{s.title}</h3>
+                  <p className="mt-2 max-w-[52ch] text-dim">{s.body}</p>
                 </div>
-                <div className="border-t border-slate-800 pt-2">
-                  <span className="text-rose-400 font-semibold">[STDERR]:</span>
-                  <pre className="text-rose-300 mt-1 pl-2 whitespace-pre-wrap font-mono">{sandboxOutput.stderr || "None"}</pre>
-                </div>
-              </div>
-            </div>
-          </div>
-
+              </li>
+            ))}
+          </ol>
         </div>
-      </div>
+      </section>
 
-      {/* ── HISTORICAL SESSIONS DRAWER OVERLAY ── */}
-      {isDrawerOpen && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/40 backdrop-blur-sm animate-fade-in">
-          <div className="fixed inset-0" onClick={() => setIsDrawerOpen(false)} />
-          <div className="relative w-full max-w-md h-screen bg-slate-900/90 backdrop-blur-md border-l border-slate-800 p-6 flex flex-col shadow-2xl z-10 text-slate-200">
-            <div className="flex justify-between items-center border-b border-slate-800 pb-4 mb-4">
-              <div>
-                <h2 className="text-lg font-bold text-cyan-400">Execution History Logs</h2>
-                <p className="text-[11px] text-slate-400">Cached inside Neon PostgreSQL cluster</p>
-              </div>
-              <button 
-                onClick={() => setIsDrawerOpen(false)}
-                className="text-slate-400 hover:text-slate-100 font-bold bg-slate-950 border border-slate-800 rounded px-2.5 py-1 text-xs"
-              >
-                ✕ Close
-              </button>
+      {/* ── Capabilities ───────────────────────────────────── */}
+      <section id="capabilities" className="mx-auto max-w-[1200px] scroll-mt-4 px-5 py-24 md:px-8 md:py-32">
+        <h2 className="display text-[clamp(1.5rem,3.4vw,2.6rem)]">What you get</h2>
+        <dl className="mt-12 border-t border-hazard">
+          {capabilities.map((c) => (
+            <div
+              key={c.name}
+              className="grid gap-2 border-b border-line py-6 transition-colors hover:bg-ink-2 md:grid-cols-[1fr_1.6fr] md:gap-12 md:px-4"
+            >
+              <dt className="text-base font-bold uppercase tracking-[0.1em]">{c.name}</dt>
+              <dd className="max-w-[56ch] text-dim">{c.body}</dd>
             </div>
+          ))}
+        </dl>
+      </section>
 
-            <div className="flex-1 overflow-y-auto space-y-3 pr-1">
-              {history.length === 0 ? (
-                <div className="text-center text-xs text-slate-500 mt-10 italic">No past sessions recorded in database.</div>
-              ) : (
-                history.map((session) => (
-                  <div 
-                    key={session.id}
-                    onClick={() => selectHistoricalSession(session)}
-                    className="group relative border border-slate-800/80 hover:border-cyan-500/40 bg-slate-950/50 hover:bg-slate-950/90 rounded-xl p-3 cursor-pointer transition-all shadow-md"
-                  >
-                    <div className="flex justify-between items-start gap-2 mb-1.5 pr-6">
-                      <span className={`text-[9px] font-bold font-mono px-2 py-0.5 rounded ${session.is_resolved ? "bg-emerald-950 text-emerald-400 border border-emerald-900" : "bg-rose-950 text-rose-400 border border-rose-900"}`}>
-                        {session.is_resolved ? "SUCCESS" : "FAILED"}
-                      </span>
-                      <span className="text-[10px] text-slate-500 font-mono">
-                        {new Date(session.created_at).toLocaleDateString()}
-                      </span>
-                    </div>
-
-                    {/* Integrated Delete Button Action */}
-                    <button
-                      onClick={(e) => deleteHistorySession(e, session.id)}
-                      className="absolute top-2.5 right-2.5 p-1 text-slate-500 hover:text-rose-400 hover:bg-slate-900 rounded-md opacity-0 group-hover:opacity-100 transition-all"
-                      title="Delete log record"
-                    >
-                      <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                      </svg>
-                    </button>
-
-                    <p className="text-xs font-semibold text-slate-200 line-clamp-2 group-hover:text-cyan-400 transition-colors pr-4">
-                      {session.task_description}
-                    </p>
-                    <div className="mt-2 pt-2 border-t border-slate-900 flex justify-between text-[10px] font-mono text-slate-400">
-                      <span>Cost: <span className="text-amber-400">${session.metrics.total_cost_usd.toFixed(4)}</span></span>
-                      <span>Tokens: <span className="text-cyan-400">{session.metrics.input_tokens + session.metrics.output_tokens}</span></span>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
+      {/* ── Example run ────────────────────────────────────── */}
+      <section id="run" className="scroll-mt-4 border-t border-line bg-ink-2">
+        <div className="mx-auto grid max-w-[1200px] items-start gap-10 px-5 py-20 md:grid-cols-[1fr_1.5fr] md:gap-16 md:px-8 md:py-28">
+          <div>
+            <h2 className="display text-[clamp(1.5rem,3.4vw,2.6rem)]">Watch it fail, then not</h2>
+            <p className="mt-5 max-w-[34ch] text-dim">
+              This is the shape of a real session. The workspace streams every step to you live.
+            </p>
+            <p className="mt-3 text-[12px] text-dim">Illustrative output, not a recorded run.</p>
+          </div>
+          <div className="frame p-5 text-[13px] leading-7" role="img" aria-label="Example agent log showing a failed run followed by a fix and a passing run">
+            <p className="text-dim">objective: parse a CSV and print the average of the price column</p>
+            <p className="mt-3 text-paper">[generate_initial_code] Drafted a script using pandas.</p>
+            <p className="text-paper">[execute_sandbox_code] Running in container.</p>
+            <p className="text-alert">exit 1: ModuleNotFoundError: No module named &apos;pandas&apos;</p>
+            <p className="text-paper">[debug_failed_code] Missing dependency. Adding pandas to the package list.</p>
+            <p className="text-paper">[execute_sandbox_code] Running in container.</p>
+            <p className="text-signal">average price: 24.60</p>
+            <p className="text-hazard">exit 0: sandbox output clean. Saved to history.</p>
           </div>
         </div>
-      )}
+      </section>
 
-    </div>
+      {/* ── Closing call ───────────────────────────────────── */}
+      <section className="relative overflow-hidden px-5 py-28 text-center md:py-40">
+        <div className="tape absolute inset-x-0 top-1/2 h-24 -translate-y-1/2 opacity-90 md:h-32" aria-hidden="true" />
+        <div className="relative mx-auto max-w-[760px] bg-ink px-6 py-12 md:px-14">
+          <h2 className="display text-[clamp(1.6rem,4.4vw,3.2rem)]">Give it something broken</h2>
+          <p className="mx-auto mt-5 max-w-[42ch] text-dim">
+            Create an account, describe a task, and watch the agent work until it passes.
+          </p>
+          <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
+            <Link href="/auth?mode=signup" className="btn">
+              Create account
+            </Link>
+            <Link href="/auth" className="btn btn-ghost">
+              Sign in
+            </Link>
+          </div>
+        </div>
+      </section>
+
+      <footer className="flex flex-col items-start justify-between gap-4 border-t border-line px-5 py-8 md:flex-row md:items-center md:px-8">
+        <Wordmark size="text-base" />
+        <p className="text-[12px] text-dim">Built with FastAPI, Docker, Postgres and Next.js.</p>
+      </footer>
+    </main>
   );
 }

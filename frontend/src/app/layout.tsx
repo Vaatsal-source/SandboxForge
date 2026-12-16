@@ -1,20 +1,23 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Syncopate, Roboto_Mono } from "next/font/google";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+const display = Syncopate({
+  variable: "--font-display",
   subsets: ["latin"],
+  weight: ["400", "700"],
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+const mono = Roboto_Mono({
+  variable: "--font-mono",
   subsets: ["latin"],
+  weight: ["400", "500", "700"],
 });
 
 export const metadata: Metadata = {
-  title: "SandboxWorkspace",
-  description: "SandboxWorkspace",
+  title: "Code Fixer | Autonomous debugging in a sandbox",
+  description:
+    "Describe the code you need. An AI agent writes it, runs it in an isolated Docker sandbox, reads the errors and fixes them until it works.",
 };
 
 export default function RootLayout({
@@ -23,11 +26,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html
-      lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
-    >
-      <body className="min-h-full flex flex-col">{children}</body>
+    <html lang="en" className={`${display.variable} ${mono.variable} h-full`}>
+      <body className="min-h-full flex flex-col">
+        {children}
+        <div className="grain" aria-hidden="true" />
+      </body>
     </html>
   );
 }

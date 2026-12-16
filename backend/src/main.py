@@ -1,3 +1,4 @@
+import src.dns_fallback  # noqa: F401  (must load before any network/DB connection)
 import os
 import logging
 import json
@@ -253,5 +254,5 @@ async def websocket_agent_endpoint(websocket: WebSocket):
 
 if __name__ == "__main__":
     import uvicorn
-    port = int(os.getenv("PORT", 8000))
-    uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)
+    port = int(os.getenv("PORT", 8001))
+    uvicorn.run("main:app", host="0.0.0.0", port=8001, reload=True)

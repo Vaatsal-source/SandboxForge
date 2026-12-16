@@ -1,21 +1,54 @@
-# ── BACKEND CORE IGNORES ──
-backend/.venv/
-backend/__pycache__/
-backend/*.pyc
-backend/.pytest_cache/
-
-# ── FRONTEND CORE IGNORES ──
-frontend/.next/
-frontend/node_modules/
-frontend/out/
-frontend/.turbo/
-
-# ── ENVIRONMENT / SECURITY SECRETS ──
+# ── Secrets ─────────────────────────────────────────────
+# Real credentials never get committed. Commit a .env.example with placeholders instead.
 .env
-backend/.env
-frontend/.env
+.env.*
+!.env.example
 *.env.local
+*.pem
+*.key
 
-# ── OPERATING SYSTEM JUNK ──
+# ── Python (backend) ────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Scratch files the agent writes while running code in the Docker sandbox
+backend/agent_workspace/*
+!backend/agent_workspace/.gitkeep
+
+# ── Node (root + frontend) ──────────────────────────────
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# ── Next.js (frontend) ──────────────────────────────────
+frontend/.next/
+frontend/out/
+frontend/build/
+frontend/.turbo/
+frontend/.vercel/
+frontend/coverage/
+frontend/next-env.d.ts
+*.tsbuildinfo
+
+# ── Editors and OS ──────────────────────────────────────
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
 .DS_Store
 Thumbs.db
+desktop.ini
+
+# ── Logs and temp ───────────────────────────────────────
+*.log
+*.tmp

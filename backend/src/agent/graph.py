@@ -6,6 +6,13 @@ from src.agent.nodes import generate_initial_code, execute_sandbox_code, debug_f
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("AgentGraph")
 
+def route_entry(state: AgentState):
+    """Entry edge: user-edited code runs as written; everything else starts with generation."""
+    if state.run_as_is and state.current_code.strip():
+        logger.info("▶️ Running user-supplied code as-is (generation skipped).")
+        return "execute_sandbox_code"
+    return "generate_initial_code"
+
 def routing_decision_edge(state: AgentState):
     """Conditional Edge: Inspects execution feedback metrics to calculate graph progression."""
     if state.is_resolved:
@@ -29,7 +36,10 @@ def build_workflow_graph():
     workflow.add_node("debug_failed_code", debug_failed_code)
     
     # Establish Entrypoint direction
-    workflow.set_entry_point("generate_initial_code")
+    workflow.set_conditional_entry_point(
+        route_entry,
+        {"generate_initial_code": "generate_initial_code", "execute_sandbox_code": "execute_sandbox_code"},
+    )
     
     # Link Nodes together
     workflow.add_edge("generate_initial_code", "execute_sandbox_code")

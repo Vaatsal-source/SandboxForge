@@ -49,7 +49,16 @@ def generate_initial_code(state: AgentState) -> dict:
     start_time = time.perf_counter()
     model = get_model(os.getenv("ORCHESTRATOR_GEMINI_API_KEY"))
     
-    prompt = f"Write a standalone Python script to complete the following objective: {state.task_description}"
+    if state.current_code.strip():
+        # Refinement: modify the script the user already has instead of starting over
+        prompt = (
+            "Here is an existing standalone Python script:\n\n"
+            f"{state.current_code}\n\n"
+            f"Modify it as follows: {state.task_description}\n"
+            "Return the complete updated script."
+        )
+    else:
+        prompt = f"Write a standalone Python script to complete the following objective: {state.task_description}"
     
     response = model.generate_content(
         prompt,

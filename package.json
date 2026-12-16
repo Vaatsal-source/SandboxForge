@@ -2,8 +2,9 @@
   "name": "autonomous-code-fixer",
   "private": true,
   "scripts": {
-    "dev": "concurrently -n backend,frontend -c blue,green \"npm:dev:backend\" \"npm:dev:frontend\"",
-    "dev:backend": "cd backend && .venv\\Scripts\\python.exe -m uvicorn src.main:app --reload --port 8001",
+    "predev": "node scripts/check-ports.mjs",
+    "dev": "concurrently --restart-tries 3 --restart-after 2000 -n backend,frontend -c blue,green \"npm:dev:backend\" \"npm:dev:frontend\"",
+    "dev:backend": "node scripts/run-backend.mjs",
     "dev:frontend": "cd frontend && npm run dev",
     "install:all": "npm install && cd frontend && npm install && cd ../backend && .venv\\Scripts\\python.exe -m pip install -r requirements.txt"
   },

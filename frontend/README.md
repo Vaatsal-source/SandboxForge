@@ -1,6 +1,6 @@
 # Frontend
 
-The Next.js app for Code Fixer: the landing page, sign-in and sign-up, and the agent workspace. See the [root README](../README.md) for what the project does and how to run all of it.
+The Next.js app for Sandbox Forge: the landing page, sign-in and sign-up, and the agent workspace. See the [root README](../README.md) for what the project does and how to run all of it.
 
 ## Run it on its own
 

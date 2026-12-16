@@ -1,6 +1,20 @@
-# Code Fixer
+# Sandbox Forge
 
 An autonomous coding agent. Describe a task in plain language and the agent writes the code, runs it in an isolated Docker sandbox, reads any errors, and fixes the code, repeating until it runs cleanly. You can step in at any point: edit the code yourself, re-run it, or send new instructions.
+
+## Screenshots
+
+![Sandbox Forge landing page with a 3D core over hazard tape](docs/screenshots/landing-hero.png)
+
+![The how-it-works section: describe, generate, run it for real, fix and repeat](docs/screenshots/landing-how-it-works.png)
+
+![The create account page](docs/screenshots/auth-signup.png)
+
+![The workspace: prompt box, code editor, pipeline log and sandbox output](docs/screenshots/workspace-empty.png)
+
+![Editing the code and running it in the sandbox: the factorials appear in the sandbox output](docs/screenshots/workspace-edit-run.png)
+
+![The history drawer listing saved sessions with status, cost and token counts](docs/screenshots/workspace-history.png)
 
 ## How it works
 
@@ -10,7 +24,13 @@ The backend runs a [LangGraph](https://langchain-ai.github.io/langgraph/) workfl
 2. **`execute_sandbox_code`**: the script runs in a throwaway `python:3.11-slim` Docker container. The container has no network access by default. It gets temporary network access only when packages need installing from PyPI. Memory is capped at 384 MB.
 3. **`debug_failed_code`**: if the run fails, a second Gemini model reads stderr and patches the code, then the loop goes back to step 2.
 
-Progress streams to the browser over a WebSocket. Every session is saved to Postgres, including its code, explanation, token counts, cost and latency.
+You stay in control of the code:
+
+- **Run in sandbox** runs whatever is in the editor exactly as written, with no model call. If it fails, the debugger takes over and fixes it as usual.
+- **Refine code** sends your instruction together with the current code, so the model edits your script instead of starting over.
+- **Stop** ends a run in progress. The editor is only locked while a run is active, and it unlocks if the connection drops.
+
+Progress streams to the browser over a WebSocket. Every session is saved to Postgres with its task, final code, explanation, token counts, cost and latency, and you can reopen any of them from the history drawer.
 
 ```
 Browser (Next.js)  <-- WebSocket / REST -->  FastAPI  -->  LangGraph agent  -->  Docker sandbox
@@ -83,6 +103,8 @@ Other scripts:
 
 The backend uses port 8001 because Docker Desktop commonly holds port 8000 on Windows.
 
+The backend restarts by itself when you save a `.py` file in `backend/src`. This is handled by `scripts/run-backend.mjs` instead of `uvicorn --reload`, for two reasons. On Windows, uvicorn's reload sends Ctrl+C to the whole console and could kill the frontend. And it also watched `backend/agent_workspace`, where the sandbox writes each run's script, so a run could restart the backend halfway through. The runner only watches `backend/src` and restarts the backend without touching anything else. If a save introduces a syntax error, the runner keeps going and starts the backend again on your next save.
+
 ## Backend API
 
 | Method | Path | Purpose |
@@ -97,6 +119,7 @@ The backend uses port 8001 because Docker Desktop commonly holds port 8000 on Wi
 ```
 .
 ├── package.json            # root scripts: starts frontend and backend together
+├── scripts/                # check-ports.mjs (pre-flight), run-backend.mjs (backend + auto-restart)
 ├── backend/
 │   ├── src/
 │   │   ├── main.py         # FastAPI app, REST routes, WebSocket endpoint
@@ -104,7 +127,7 @@ The backend uses port 8001 because Docker Desktop commonly holds port 8000 on Wi
 │   │   ├── agent/          # LangGraph workflow: graph, nodes, state
 │   │   ├── sandbox/        # Docker execution client
 │   │   └── database/       # SQLAlchemy engine and models
-│   ├── agent_workspace/    # scratch files mounted into the sandbox (git-ignored)
+│   ├── agent_workspace/    # scratch files mounted into the sandbox (git-ignored, not watched)
 │   ├── Dockerfile
 │   └── requirements.txt
 └── frontend/
@@ -128,6 +151,8 @@ The backend uses port 8001 because Docker Desktop commonly holds port 8000 on Wi
 **`WinError 10013` when starting the backend.** Another program is using the port. Check with `netstat -ano | findstr :8001`.
 
 **`getaddrinfo failed` connecting to the database.** Your network's DNS resolver is refusing the Neon hostname. The backend already retries through public DNS (1.1.1.1, then 8.8.8.8) via `dns_fallback.py`. If it still fails, set your adapter's DNS to 1.1.1.1 and 8.8.8.8.
+
+**The page says `localhost refused to connect`, or the app behaves like an old version.** The frontend (port 3000) and backend (port 8001) are separate processes, so a healthy backend does not mean the site is up. Leftover servers from earlier runs can also keep serving old code. `npm run dev` now checks both ports first and tells you which PID to stop (`taskkill /PID <pid> /F` on Windows). If a server crashes on its own, it restarts up to three times. Saving a Python file restarts only the backend, never the frontend.
 
 **`Another next dev server is already running`.** Next.js allows one dev server per project folder. Stop the existing one, or use the one already running.
 

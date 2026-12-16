@@ -156,13 +156,24 @@ export default function AgentDashboard() {
     setIsRunning(true);
     const socket = new WebSocket(`${WS_BASE_URL}/ws/agent`);
     socketRef.current = socket;
+    let finished = false;
 
     socket.onopen = () => {
       socket.send(JSON.stringify(payload));
     };
 
     socket.onmessage = (event) => {
-      const data: AgentUpdatePacket = JSON.parse(event.data);
+      const data: AgentUpdatePacket & { error?: string } = JSON.parse(event.data);
+
+      // The backend answers bad requests with { error }. Show it and unlock the editor.
+      if (data.error) {
+        finished = true;
+        setLogs((prev) => [...prev, `❌ ${data.error}`]);
+        setMetrics((prev) => ({ ...prev, status: "Ready" }));
+        setIsRunning(false);
+        socket.close();
+        return;
+      }
 
       if (data.event === "node_update") {
         setMetrics({
@@ -196,6 +207,7 @@ export default function AgentDashboard() {
       }
 
       if (data.event === "execution_complete") {
+        finished = true;
         setLogs((prev) => [...prev, "🏁 Execution cycle sequence completed. Saved to history."]);
         setMetrics((prev) => ({ ...prev, status: "Ready" }));
         setIsRunning(false);
@@ -205,9 +217,25 @@ export default function AgentDashboard() {
     };
 
     socket.onerror = () => {
-      setLogs((prev) => [...prev, "❌ WebSocket network link error."]);
+      finished = true;
+      setLogs((prev) => [...prev, "❌ Could not reach the backend. Check that it is running, then try again."]);
+      setMetrics((prev) => ({ ...prev, status: "Ready" }));
       setIsRunning(false);
     };
+
+    // A closed connection with no result (backend restarted, network drop) must not leave the editor locked
+    socket.onclose = () => {
+      if (!finished) {
+        setLogs((prev) => [...prev, "⚠️ Connection closed before the run finished. You can edit and run again."]);
+        setMetrics((prev) => ({ ...prev, status: "Ready" }));
+      }
+      setIsRunning(false);
+    };
+  };
+
+  const stopRun = () => {
+    socketRef.current?.close();
+    setLogs((prev) => [...prev, "⏹️ Run stopped."]);
   };
 
   const deployAgent = () => {
@@ -322,9 +350,15 @@ export default function AgentDashboard() {
               onChange={(e) => setTaskDescription(e.target.value)}
               disabled={isRunning}
             />
-            <button onClick={deployAgent} disabled={isRunning} className="btn h-[52px] whitespace-nowrap">
-              {currentCode.trim() ? "Refine code" : "Deploy agent"}
-            </button>
+            {isRunning ? (
+              <button onClick={stopRun} className="btn btn-ghost h-[52px] whitespace-nowrap">
+                Stop
+              </button>
+            ) : (
+              <button onClick={deployAgent} className="btn h-[52px] whitespace-nowrap">
+                {currentCode.trim() ? "Refine code" : "Deploy agent"}
+              </button>
+            )}
           </div>
         </div>
 
@@ -352,7 +386,7 @@ export default function AgentDashboard() {
                   disabled={isRunning || !currentCode}
                   className="btn btn-ghost !px-3 !py-1.5 !text-[11px]"
                 >
-                  Run in sandbox
+                  {isRunning ? "Running..." : "Run in sandbox"}
                 </button>
               </div>
               <div className="flex-1 bg-ink p-2">

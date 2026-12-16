@@ -15,7 +15,7 @@ const mono = Roboto_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Code Fixer | Autonomous debugging in a sandbox",
+  title: "Sandbox Forge | Autonomous debugging in a sandbox",
   description:
     "Describe the code you need. An AI agent writes it, runs it in an isolated Docker sandbox, reads the errors and fixes them until it works.",
 };

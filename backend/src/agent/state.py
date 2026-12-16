@@ -35,3 +35,4 @@ class AgentState(BaseModel):
     iteration_count: int = Field(default=0)
     max_iterations: int = Field(default=5)
     is_resolved: bool = Field(default=False)
+    run_as_is: bool = Field(default=False, description="Execute current_code exactly as given, skipping generation (used when the user edits code and presses Run).")

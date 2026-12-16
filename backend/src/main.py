@@ -29,7 +29,7 @@ async def lifespan(app: FastAPI):
     logger.info("🔌 Shutting down backend telemetry stream instances...")
 
 # Unified Single FastAPI Declaration with Lifespan Database Initialization Hook
-app = FastAPI(title="Autonomous Code Fixer Agent Backend", lifespan=lifespan)
+app = FastAPI(title="Sandbox Forge API", lifespan=lifespan)
 
 # Enable CORS so our Next.js frontend can communicate with it
 app.add_middleware(
@@ -160,11 +160,16 @@ async def websocket_agent_endpoint(websocket: WebSocket):
                 
                 logger.info("👤 Human Intercept: Running user-modified script variation through sandbox...")
                 
+                if not (user_code or "").strip():
+                    await websocket.send_json({"error": "There is no code to run. Write or generate some first."})
+                    continue
+
                 initial_state = AgentState(
                     task_description=task_description,
                     current_code=user_code,
                     required_packages=previous_packages,
-                    iteration_count=0
+                    iteration_count=0,
+                    run_as_is=True
                 )
             
             else:
@@ -172,7 +177,8 @@ async def websocket_agent_endpoint(websocket: WebSocket):
                 continue
 
             # Local reference to capture state payload data through loop updates
-            last_recorded_state = None
+            # Seeded with the starting code so runs that never regenerate it still save it
+            last_recorded_state = {"current_code": initial_state.current_code}
 
             try:
                 # Execute the LangGraph streaming state machine lifecycle
@@ -181,8 +187,10 @@ async def websocket_agent_endpoint(websocket: WebSocket):
                         continue
                     node_name = list(event.keys())[0]
                     state_update = event[node_name]
-                    last_recorded_state = state_update
-                    
+                    # "updates" mode yields only the fields each node changed, so merge them.
+                    # Keeping just the last update would drop current_code and the explanation.
+                    last_recorded_state = {**(last_recorded_state or {}), **state_update}
+
                     payload = {
                         "event": "node_update",
                         "node": node_name,

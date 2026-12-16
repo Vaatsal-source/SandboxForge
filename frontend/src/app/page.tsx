@@ -70,8 +70,8 @@ export default function Landing() {
         <div className="relative z-20 mt-auto flex flex-col items-center px-5 pb-14 text-center md:pb-16">
           <h1 className="rise flex flex-col items-center [animation-delay:150ms]">
             <span className="display text-[13px] tracking-[0.35em] text-paper md:text-lg">Autonomous</span>
-            <span className="display mt-2 text-[clamp(2.6rem,9vw,6.5rem)] text-paper">
-              <span className="skew">Code Fixer</span>
+            <span className="display mt-2 text-[clamp(2.1rem,7.4vw,5.6rem)] text-paper">
+              <span className="skew">Sandbox Forge</span>
             </span>
           </h1>
           <p className="rise mt-5 max-w-[34ch] text-[15px] font-medium [animation-delay:350ms] md:max-w-none md:text-base">
@@ -96,7 +96,7 @@ export default function Landing() {
           Code that runs beats code that looks right
         </h2>
         <p className="mt-8 max-w-[58ch] text-[15px] leading-[1.85] text-dim md:text-base">
-          Most assistants hand you a guess and leave you to find out whether it works. Code Fixer runs its
+          Most assistants hand you a guess and leave you to find out whether it works. Sandbox Forge runs its
           own answer in a sealed sandbox, reads the failure, and rewrites until the program exits clean.
           You get the working script and the full trail of what it tried.
         </p>

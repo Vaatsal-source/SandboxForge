@@ -1,0 +1,32 @@
+{
+ "health_idle": {
+  "n": 30,
+  "min": 0.9,
+  "p50": 1.0,
+  "p95": 1.5,
+  "p99": 4.6,
+  "max": 5.9,
+  "mean": 1.2,
+  "stdev": 0.9
+ },
+ "single_4s_run_total_ms": 5222.4,
+ "health_during_4s_run": {
+  "n": 13,
+  "min": 1.2,
+  "p50": 1.9,
+  "p95": 1762.2,
+  "p99": 3874.4,
+  "max": 4402.5,
+  "mean": 340.3,
+  "stdev": 1172.7
+ },
+ "three_parallel_2s_runs": {
+  "wall_ms": 9155.7,
+  "per_run_total_ms": [
+   7298.5,
+   9120.5,
+   9154.7
+  ],
+  "serial_lower_bound_ms": 6000
+ }
+}

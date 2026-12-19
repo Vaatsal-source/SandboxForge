@@ -1,0 +1,4 @@
+allocate and touch  300 MB -> exit code    0  ok 300MB
+allocate and touch  500 MB -> exit code    0  ok 500MB
+allocate and touch  700 MB -> exit code    0  ok 700MB
+allocate and touch  900 MB -> exit code  137  (killed)

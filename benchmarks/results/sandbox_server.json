@@ -1,0 +1,35 @@
+{
+ "trivial_script_no_network": {
+  "n": 25,
+  "min": 467.4,
+  "p50": 475.1,
+  "p95": 490.6,
+  "p99": 495.9,
+  "max": 497.3,
+  "mean": 476.8,
+  "stdev": 7.4
+ },
+ "script_that_burns_1s_cpu": {
+  "n": 5,
+  "min": 1477.3,
+  "p50": 1486.0,
+  "p95": 1490.0,
+  "p99": 1490.3,
+  "max": 1490.4,
+  "mean": 1484.3,
+  "stdev": 5.1
+ },
+ "with_pip_install_of_a_tiny_package": {
+  "n": 5,
+  "min": 2693.2,
+  "p50": 2709.9,
+  "p95": 3321.3,
+  "p99": 3428.9,
+  "max": 3455.8,
+  "mean": 2869.5,
+  "stdev": 294.9
+ },
+ "infinite_loop_killed_at_5s_timeout_ms": 5421.7,
+ "timed_out_flag": true,
+ "600MB_allocation_exit_code(384MB limit)": 0
+}

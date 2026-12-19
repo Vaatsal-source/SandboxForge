@@ -1,0 +1,56 @@
+{
+ "/ (landing, 3D hero)": {
+  "runs": 5,
+  "median": {
+   "dns": 0.1,
+   "connect": 568,
+   "ttfb": 985.4,
+   "dcl": 1668.2,
+   "load": 2208.2,
+   "fcp": 2028,
+   "lcp": 2164,
+   "requests": 28,
+   "bytes": 382963,
+   "js_bytes": 302765,
+   "js_files": 11
+  },
+  "worst_load_ms": 2213,
+  "best_load_ms": 2182
+ },
+ "/demo": {
+  "runs": 5,
+  "median": {
+   "dns": 0.1,
+   "connect": 574,
+   "ttfb": 1072.1,
+   "dcl": 1699.7,
+   "load": 2274.4,
+   "fcp": 2100,
+   "lcp": 2100,
+   "requests": 24,
+   "bytes": 241220,
+   "js_bytes": 165632,
+   "js_files": 10
+  },
+  "worst_load_ms": 3072,
+  "best_load_ms": 2193
+ },
+ "/auth": {
+  "runs": 5,
+  "median": {
+   "dns": 0.1,
+   "connect": 580.7,
+   "ttfb": 1071.1,
+   "dcl": 1713.7,
+   "load": 2328.1,
+   "fcp": 2660,
+   "lcp": 2660,
+   "requests": 24,
+   "bytes": 239968,
+   "js_bytes": 165632,
+   "js_files": 10
+  },
+  "worst_load_ms": 2587,
+  "best_load_ms": 2280
+ }
+}

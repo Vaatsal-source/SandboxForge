@@ -1,0 +1,3 @@
+# Scripts run on Linux, so keep Unix line endings even when checked out on Windows
+*.sh text eol=lf
+deploy/*.service text eol=lf

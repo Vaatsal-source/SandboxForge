@@ -1,0 +1,21 @@
+[Unit]
+Description=Sandbox Forge backend (FastAPI)
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+User=__APP_USER__
+Group=__APP_USER__
+SupplementaryGroups=docker
+WorkingDirectory=__APP_DIR__/backend
+EnvironmentFile=__APP_DIR__/backend/.env
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONUTF8=1
+# Listens on localhost only. Caddy is the only thing exposed to the internet.
+ExecStart=__APP_DIR__/backend/.venv/bin/python -m uvicorn src.main:app --host 127.0.0.1 --port 8001
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

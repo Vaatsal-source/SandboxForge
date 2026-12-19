@@ -6,9 +6,9 @@ import Wordmark from "./Wordmark";
 import { getSession, type SessionUser } from "@/lib/session";
 
 const links = [
+  { href: "/demo", label: "Watch the demo" },
   { href: "#how", label: "How it works" },
   { href: "#capabilities", label: "Capabilities" },
-  { href: "#run", label: "Example run" },
 ];
 
 export default function SiteNav() {
@@ -39,7 +39,7 @@ export default function SiteNav() {
         href={user ? "/app" : "/auth"}
         className="btn !py-2.5 !px-4 !text-[12px]"
       >
-        {user ? "Open workspace" : "Sign in"}
+        {user ? "Open workspace" : "Live workspace"}
       </Link>
     </header>
   );

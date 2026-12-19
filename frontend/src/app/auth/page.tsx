@@ -174,6 +174,13 @@ function AuthForm() {
           <p className="mt-8 text-[12px] leading-6 text-dim">
             Accounts are stored in this browser for now, so they won&apos;t follow you to another device.
           </p>
+          <p className="mt-3 text-[12px] leading-6 text-dim">
+            The live workspace runs code on a server, so it is invite-only. After you sign in your browser will ask
+            for an access password.{" "}
+            <Link href="/demo" className="text-hazard underline underline-offset-4">
+              No password? Watch the recorded demo.
+            </Link>
+          </p>
           <p className="mt-4 text-[13px]">
             <Link href="/" className="text-dim underline underline-offset-4 hover:text-hazard">
               Back to the home page

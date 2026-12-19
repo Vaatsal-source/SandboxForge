@@ -78,13 +78,16 @@ export default function Landing() {
             {"{an agent that writes code, runs it, and fixes what breaks}"}
           </p>
           <div className="rise mt-8 flex flex-col items-center gap-3 sm:flex-row [animation-delay:550ms]">
-            <Link href="/auth?mode=signup" className="btn">
-              Start fixing code
+            <Link href="/demo" className="btn">
+              Watch a demo run
             </Link>
-            <a href="#how" className="btn btn-ghost">
-              See how it works
-            </a>
+            <Link href="/auth" className="btn btn-ghost">
+              Open live workspace
+            </Link>
           </div>
+          <p className="rise mt-4 max-w-[46ch] text-[12px] text-dim [animation-delay:700ms]">
+            The demo is a real recorded session. Live runs execute code on a server, so the workspace is invite-only.
+          </p>
         </div>
       </section>
 
@@ -149,7 +152,13 @@ export default function Landing() {
             <p className="mt-5 max-w-[34ch] text-dim">
               This is the shape of a real session. The workspace streams every step to you live.
             </p>
-            <p className="mt-3 text-[12px] text-dim">Illustrative output, not a recorded run.</p>
+            <p className="mt-3 text-[12px] text-dim">
+              This one is illustrative.{" "}
+              <Link href="/demo" className="text-hazard underline underline-offset-4">
+                Watch a real recorded run
+              </Link>
+              .
+            </p>
           </div>
           <div className="frame p-5 text-[13px] leading-7" role="img" aria-label="Example agent log showing a failed run followed by a fix and a passing run">
             <p className="text-dim">objective: parse a CSV and print the average of the price column</p>
@@ -170,14 +179,14 @@ export default function Landing() {
         <div className="relative mx-auto max-w-[760px] bg-ink px-6 py-12 md:px-14">
           <h2 className="display text-[clamp(1.6rem,4.4vw,3.2rem)]">Give it something broken</h2>
           <p className="mx-auto mt-5 max-w-[42ch] text-dim">
-            Create an account, describe a task, and watch the agent work until it passes.
+            See the agent fail, read its own error and fix the code, then ask for access to run your own.
           </p>
           <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
-            <Link href="/auth?mode=signup" className="btn">
-              Create account
+            <Link href="/demo" className="btn">
+              Watch the demo
             </Link>
             <Link href="/auth" className="btn btn-ghost">
-              Sign in
+              Live workspace
             </Link>
           </div>
         </div>

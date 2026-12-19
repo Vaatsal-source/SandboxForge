@@ -2,6 +2,16 @@
 
 An autonomous coding agent. Describe a task in plain language and the agent writes the code, runs it in an isolated Docker sandbox, reads any errors, and fixes the code, repeating until it runs cleanly. You can step in at any point: edit the code yourself, re-run it, or send new instructions.
 
+## Live demo
+
+**[Watch a recorded demo run](https://16-179-11-167.sslip.io/demo)** (hosted on AWS during my free-plan credits; the link may stop working after April 2027).
+
+It replays a real session recorded from the live backend: the agent writes code that imports a library the sandbox does not have, the run crashes with `ModuleNotFoundError`, the debugger reads the error and rewrites the code, and the second run passes. Nothing on that page executes code. Running your own tasks happens in the live workspace, which runs code on a server and is therefore invite-only.
+
+![The recorded demo paused right after the first run crashed with ModuleNotFoundError](docs/screenshots/demo-replay-failure.png)
+
+![The finished replay: the fixed code, the full pipeline log and the table printed by the sandbox](docs/screenshots/demo-replay-passed.png)
+
 ## Screenshots
 
 ![Sandbox Forge landing page with a 3D core over hazard tape](docs/screenshots/landing-hero.png)
@@ -104,6 +114,10 @@ Other scripts:
 The backend uses port 8001 because Docker Desktop commonly holds port 8000 on Windows.
 
 The backend restarts by itself when you save a `.py` file in `backend/src`. This is handled by `scripts/run-backend.mjs` instead of `uvicorn --reload`, for two reasons. On Windows, uvicorn's reload sends Ctrl+C to the whole console and could kill the frontend. And it also watched `backend/agent_workspace`, where the sandbox writes each run's script, so a run could restart the backend halfway through. The runner only watches `backend/src` and restarts the backend without touching anything else. If a save introduces a syntax error, the runner keeps going and starts the backend again on your next save.
+
+## Deploying
+
+A runbook for a single AWS EC2 instance is in [docs/DEPLOY.md](docs/DEPLOY.md), with setup scripts in `deploy/`. You can put a login in front of the whole site during setup, or leave it open. Read the note in that document first: the app runs arbitrary code and spends your API keys.
 
 ## Backend API
 
